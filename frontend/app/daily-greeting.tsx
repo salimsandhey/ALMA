@@ -287,6 +287,9 @@ export default function DailyGreeting() {
           <TouchableOpacity style={styles.startBtn} onPress={startSession} activeOpacity={0.85}>
             <Text style={styles.startBtnText}>Start  ›</Text>
           </TouchableOpacity>
+          <Text style={styles.aiDisclosureText}>
+            What you say is sent to Google's Gemini AI to generate this conversation.
+          </Text>
         </View>
       </SafeAreaView>
     )
@@ -719,6 +722,13 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     textAlign: 'center',
     marginBottom: 8,
+  },
+  aiDisclosureText: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 14,
+    paddingHorizontal: 20,
   },
   startBtn: {
     backgroundColor: GOLD,

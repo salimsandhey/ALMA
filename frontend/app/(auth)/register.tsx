@@ -19,10 +19,10 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Ionicons } from '@expo/vector-icons'
-import * as Linking from 'expo-linking'
 import Svg, { Path } from 'react-native-svg'
-import { api, API_BASE_URL } from '../../lib/api'
+import { api } from '../../lib/api'
 import { NAVY, GOLD, WHITE } from '../../constants/colors'
+import { signInWithGoogle } from '../../lib/googleAuth'
 
 function getErrorMessage(error: any, fallback: string) {
   return error?.response?.data?.error || error?.message || fallback
@@ -111,12 +111,15 @@ export default function Register() {
 
   const handleGoogleSignUp = async () => {
     try {
-      const baseUrl = API_BASE_URL
-      if (!baseUrl) {
-        setError('API URL is not configured.')
-        return
-      }
-      await Linking.openURL(`${baseUrl}/api/auth/google`)
+      await signInWithGoogle((user) => {
+        if (!user.isOnboardingComplete) {
+          router.replace('/(onboarding)/name')
+        } else if (user.role === 'ADMIN') {
+          router.replace('/(admin)/overview')
+        } else {
+          router.replace('/(student)/home')
+        }
+      })
     } catch (e: any) {
       setError(getErrorMessage(e, 'Unable to start Google sign-up'))
     }

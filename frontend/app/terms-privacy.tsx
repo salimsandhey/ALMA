@@ -22,8 +22,9 @@ const FALLBACK_TERMS: Section[] = [
 const FALLBACK_PRIVACY: Section[] = [
   { title: 'What we collect', body: 'We collect your name, email, age, gender, native language, and learning progress to personalise your experience.' },
   { title: 'How we use it', body: 'Your data is used solely to deliver and improve ALMA. We do not sell your data to third parties.' },
+  { title: 'AI-powered features', body: 'ALMA Coach, daily greetings, grammar checks, and pronunciation feedback are powered by Google’s Gemini AI service. When you use these features, the text you type or say, and short transcriptions of your speech, are sent to Google for processing so it can generate your feedback. Google processes this data under its own privacy terms and does not use it to serve you ads. We ask for your permission before any AI feature sends your data.' },
   { title: 'Data storage', body: 'Data is stored securely using industry-standard infrastructure with standard encryption practices.' },
-  { title: 'Voice data', body: 'Speech recognition is processed locally on your device. We do not store audio recordings.' },
+  { title: 'Voice data', body: 'Speech recognition is processed locally on your device. We do not store audio recordings; only text transcriptions are sent for AI features as described above.' },
   { title: 'Your rights', body: 'You can request deletion of your account and data at any time via the Edit Profile page.' },
   { title: 'Cookies', body: 'We use minimal session cookies required for authentication only.' },
   { title: 'Contact', body: "For privacy concerns, contact your programme administrator or reach out via the app's feedback form." },

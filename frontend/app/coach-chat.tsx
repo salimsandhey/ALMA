@@ -405,6 +405,9 @@ export default function CoachChat() {
         <Text style={styles.feedbackBannerText}>
           Speak or type — tap ✦ Get Feedback on your messages
         </Text>
+        <Text style={styles.aiDisclosureText}>
+          Your messages are sent to Google's Gemini AI to generate this feedback.
+        </Text>
       </View>
 
       {/* Chat */}
@@ -719,6 +722,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     opacity: 0.9,
+  },
+  aiDisclosureText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '400',
+    opacity: 0.7,
+    textAlign: 'center',
   },
   // ── Interim preview ────────────────────────────────────
   interimPreview: {

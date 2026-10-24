@@ -18,11 +18,11 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { Ionicons } from '@expo/vector-icons'
-import * as Linking from 'expo-linking'
 import Svg, { Path } from 'react-native-svg'
-import { api, API_BASE_URL } from '../../lib/api'
+import { api } from '../../lib/api'
 import { saveToken, deleteToken } from '../../lib/storage'
 import { useAuthStore } from '../../stores/authStore'
+import { signInWithGoogle } from '../../lib/googleAuth'
 import * as AppleAuthentication from 'expo-apple-authentication'
 import { NAVY, GOLD, WHITE } from '../../constants/colors'
 
@@ -121,12 +121,7 @@ export default function Login() {
 
   const handleGoogleLogin = async () => {
     try {
-      const baseUrl = API_BASE_URL
-      if (!baseUrl) {
-        setError('API URL is not configured.')
-        return
-      }
-      await Linking.openURL(`${baseUrl}/api/auth/google`)
+      await signInWithGoogle(navigateAfterAuth)
     } catch (e: any) {
       setError(getErrorMessage(e, 'Unable to start Google sign-in'))
     }

@@ -3,6 +3,7 @@
 Thumbs.db
 .vscode/
 .idea/
+.claude/
 
 # Logs
 *.log
@@ -51,6 +52,8 @@ frontend/android/
 # Top-level folders/files to exclude from repo
 /assets/
 /docs/
+docs/
+docs
 /Figma/
 /admin/
 /Figma.zip

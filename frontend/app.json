@@ -4,7 +4,7 @@
     "owner": "salimsandhey",
     "slug": "alma-app",
     "scheme": "alma",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "plugins": [
@@ -14,7 +14,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow ALMA to access your photos for profile picture."
+          "photosPermission": "ALMA needs access to your photo library so you can pick an existing picture to use as your profile photo."
         }
       ],
       "expo-secure-store",
@@ -26,21 +26,22 @@
           }
         }
       ],
-      "./plugins/withGradleProperties"
+      "./plugins/withGradleProperties",
+      "expo-web-browser"
     ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.alma.learn",
       "appleTeamId": "M6FXN66SFA",
-      "buildNumber": "16",
+      "buildNumber": "19",
       "entitlements": {
         "com.apple.developer.applesignin": [
           "Default"
         ]
       },
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow $(PRODUCT_NAME) to use speech recognition.",
-        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to use the microphone.",
+        "NSSpeechRecognitionUsageDescription": "ALMA uses speech recognition to convert your spoken English into text during speaking exercises, for example so the AI Coach can check your pronunciation and grammar when you answer a practice question out loud.",
+        "NSMicrophoneUsageDescription": "ALMA uses your microphone to record your voice during speaking exercises, for example when you answer a practice question aloud so the app can transcribe and evaluate your spoken English.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -50,7 +51,7 @@
       "backgroundColor": "#0B1F4B"
     },
     "android": {
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B1F4B"

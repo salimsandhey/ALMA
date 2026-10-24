@@ -4,11 +4,15 @@ import SplashScreen from '../components/SplashScreen'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getToken, deleteToken, saveToken } from '../lib/storage'
 import { useAuthStore } from '../stores/authStore'
 import { useVoiceStore } from '../stores/voiceStore'
 import { api } from '../lib/api'
 import { downloadAllOfflineContent } from '../lib/audioCache'
+import AIConsentModal from '../components/AIConsentModal'
+
+const AI_CONSENT_KEY = 'alma_ai_consent'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,10 +28,28 @@ export default function RootLayout() {
   const segments = useSegments()
   const [booting, setBooting] = useState(true)
   const [splashVisible, setSplashVisible] = useState(true)
+  const [aiConsentGiven, setAiConsentGiven] = useState(false)
+  const [aiConsentChecked, setAiConsentChecked] = useState(false)
 
   useEffect(() => {
     useVoiceStore.getState().loadVoiceGender()
   }, [])
+
+  useEffect(() => {
+    // Intentionally uses AsyncStorage (app sandbox), not SecureStore/Keychain —
+    // Keychain items survive an app uninstall on iOS, which would make this
+    // one-time consent silently skip on a fresh install/reinstall (including
+    // during App Review, where a stale Keychain flag from an earlier test
+    // pass would hide the consent prompt entirely).
+    AsyncStorage.getItem(AI_CONSENT_KEY)
+      .then((v) => setAiConsentGiven(v === 'true'))
+      .finally(() => setAiConsentChecked(true))
+  }, [])
+
+  const handleAgreeAIConsent = async () => {
+    await AsyncStorage.setItem(AI_CONSENT_KEY, 'true')
+    setAiConsentGiven(true)
+  }
 
   useEffect(() => {
     const bootstrapAuth = async () => {
@@ -131,10 +153,19 @@ export default function RootLayout() {
     )
   }
 
+  const showAIConsent =
+    !booting &&
+    aiConsentChecked &&
+    !aiConsentGiven &&
+    !!token &&
+    !!user &&
+    user.isOnboardingComplete
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <Stack screenOptions={{ headerShown: false }} />
+        {showAIConsent && <AIConsentModal onAgree={handleAgreeAIConsent} />}
       </QueryClientProvider>
     </GestureHandlerRootView>
   )
