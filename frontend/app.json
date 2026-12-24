@@ -22,7 +22,7 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": false
+            "usesCleartextTraffic": true
           }
         }
       ],
@@ -33,7 +33,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "app.alma.learn",
       "appleTeamId": "M6FXN66SFA",
-      "buildNumber": "19",
+      "buildNumber": "20",
       "entitlements": {
         "com.apple.developer.applesignin": [
           "Default"

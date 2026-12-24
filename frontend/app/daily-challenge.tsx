@@ -10,13 +10,12 @@ import { Ionicons } from '@expo/vector-icons'
 import { api } from '../lib/api'
 import TTSButton from '../components/TTSButton'
 import { NAVY, GOLD, GREY, BG } from '../constants/colors'
+import { useDictation } from '../lib/useDictation'
 
 const _speechMod = (() => {
   try { return require('expo-speech-recognition') } catch { return null }
 })()
 const SpeechModule = _speechMod?.ExpoSpeechRecognitionModule ?? null
-const useSpeechHook: (event: string, cb: (e: any) => void) => void =
-  _speechMod?.useSpeechRecognitionEvent ?? ((_e: string, _cb: any) => {})
 const IS_NATIVE = SpeechModule !== null
 
 type Screen = 'loading' | 'intro' | 'voice' | 'result'
@@ -54,29 +53,27 @@ export default function DailyChallenge() {
   const pulseOpacity = useRef(new Animated.Value(0.7)).current
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null)
 
-  // STT events
-  useSpeechHook('result', (e: any) => {
-    const t: string = e.results?.[0]?.transcript ?? ''
-    if (!t) return
-    setTranscript(t)
-    if (e.isFinal) {
+  // STT — continuous dictation that waits out short pauses (see useDictation)
+  const dictation = useDictation({
+    silenceMs: 2500,
+    onInterim: (text) => { if (text) setTranscript(text) },
+    onFinal: ([full]) => {
+      setTranscript(full)
+      handleSubmit(full)
+    },
+    onError: () => {},
+    onEnd: () => {
       setListening(false)
-      if (Platform.OS === 'ios') { try { SpeechModule?.abort() } catch {} }
-      handleSubmit(t)
-    }
+      if (Platform.OS === 'ios') {
+        Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          playsInSilentModeIOS: true,
+          interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+          staysActiveInBackground: false,
+        }).catch(() => {})
+      }
+    },
   })
-  useSpeechHook('end', () => {
-    setListening(false)
-    if (Platform.OS === 'ios') {
-      Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        staysActiveInBackground: false,
-      }).catch(() => {})
-    }
-  })
-  useSpeechHook('error', () => setListening(false))
 
   useEffect(() => {
     loadChallenge()
@@ -139,8 +136,7 @@ export default function DailyChallenge() {
     }
 
     if (listening) {
-      SpeechModule.stop()
-      setListening(false)
+      dictation.stop()
       return
     }
 
@@ -155,7 +151,7 @@ export default function DailyChallenge() {
     setTranscript('')
     setListening(true)
     try {
-      await SpeechModule.start({ lang: 'en-US', interimResults: true, maxAlternatives: 1 })
+      await dictation.start()
     } catch {
       setListening(false)
     }

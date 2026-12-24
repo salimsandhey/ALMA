@@ -12,6 +12,7 @@ import { primeAndroidAudioSession } from '../lib/audioPriming'
 import { useAuthStore } from '../stores/authStore'
 import { useVoiceStore } from '../stores/voiceStore'
 import { NAVY, GOLD } from '../constants/colors'
+import { useDictation } from '../lib/useDictation'
 
 const SESSION_SECONDS = 60
 const SKIP_AFTER_SECONDS = 30
@@ -20,8 +21,6 @@ const _speechMod = (() => {
   try { return require('expo-speech-recognition') } catch { return null }
 })()
 const SpeechModule = _speechMod?.ExpoSpeechRecognitionModule ?? null
-const useSpeechHook: (event: string, cb: (e: any) => void) => void =
-  _speechMod?.useSpeechRecognitionEvent ?? ((_e: string, _cb: any) => {})
 const IS_NATIVE = SpeechModule !== null
 
 type Msg = { role: 'user' | 'assistant'; content: string }
@@ -102,48 +101,41 @@ export default function DailyGreeting() {
     }
   }, [listening])
 
-  // STT events
-  useSpeechHook('result', (e: any) => {
-    const transcript: string = e.results?.[0]?.transcript ?? ''
-    if (!transcript) return
-    if (e.isFinal) {
+  // STT — continuous dictation that waits out short pauses (see useDictation)
+  const dictation = useDictation({
+    silenceMs: 2500,
+    onInterim: (text) => setInterimText(text),
+    onFinal: ([full]) => handleUserResponse(full),
+    onError: () => {},
+    onEnd: () => {
+      setListening(false)
       setInterimText('')
-      // Force AVAudioEngine to fully release the iOS audio session before TTS.
-      if (Platform.OS === 'ios') { try { SpeechModule?.abort() } catch {} }
-      handleUserResponse(transcript)
-    } else {
-      setInterimText(transcript)
-    }
+      // Immediately reclaim full playback focus — on Android this also clears
+      // whatever ducked volume the recording session left behind, so the next
+      // TTS line plays at full volume instead of staying dim.
+      Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: false,
+        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+      }).catch(() => {})
+      // expo-speech-recognition's native iOS layer force-sets the audio
+      // session mode to `.measurement` while listening (and on abort()),
+      // which suppresses normal output loudness/processing. Explicitly
+      // restore `.default` mode so the reply doesn't play back quiet.
+      if (Platform.OS === 'ios') {
+        try {
+          SpeechModule.setCategoryIOS({
+            category: 'playAndRecord',
+            categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
+            mode: 'default',
+          })
+        } catch {}
+      }
+    },
   })
-  useSpeechHook('end', () => {
-    setListening(false)
-    setInterimText('')
-    // Immediately reclaim full playback focus — on Android this also clears
-    // whatever ducked volume the recording session left behind, so the next
-    // TTS line plays at full volume instead of staying dim.
-    Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: false,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-    }).catch(() => {})
-    // expo-speech-recognition's native iOS layer force-sets the audio
-    // session mode to `.measurement` while listening (and on abort()),
-    // which suppresses normal output loudness/processing. Explicitly
-    // restore `.default` mode so the reply doesn't play back quiet.
-    if (Platform.OS === 'ios') {
-      try {
-        SpeechModule.setCategoryIOS({
-          category: 'playAndRecord',
-          categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
-          mode: 'default',
-        })
-      } catch {}
-    }
-  })
-  useSpeechHook('error', () => { setListening(false); setInterimText('') })
 
   const speakText = useCallback(async (text: string) => {
     await stopAudio()
@@ -246,8 +238,7 @@ export default function DailyGreeting() {
     if (!IS_NATIVE) return
 
     if (listening) {
-      SpeechModule.stop()
-      setListening(false)
+      dictation.stop()
       return
     }
 
@@ -258,7 +249,7 @@ export default function DailyGreeting() {
 
     setListening(true)
     try {
-      await SpeechModule.start({ lang: 'en-US', interimResults: true, maxAlternatives: 1 })
+      await dictation.start()
     } catch {
       setListening(false)
     }

@@ -15,14 +15,13 @@ import { useAuthStore } from '../stores/authStore'
 import { useVoiceStore } from '../stores/voiceStore'
 import { NAVY, GOLD, GREEN, GREY, BG } from '../constants/colors'
 import Constants from 'expo-constants'
+import { useDictation } from '../lib/useDictation'
 
 const IS_EXPO_GO = Constants.appOwnership === 'expo'
 const _speechMod = IS_EXPO_GO ? null : (() => {
   try { return require('expo-speech-recognition') } catch { return null }
 })()
 const SpeechModule = _speechMod?.ExpoSpeechRecognitionModule ?? null
-const useSpeechHook: (event: string, cb: (e: any) => void) => void =
-  _speechMod?.useSpeechRecognitionEvent ?? ((_e: string, _cb: any) => {})
 const IS_NATIVE = SpeechModule !== null
 
 type Role = 'user' | 'assistant'
@@ -137,48 +136,41 @@ export default function CoachChat() {
     } catch {}
   }, [voiceGender])
 
-  // STT events
-  useSpeechHook('result', (e: any) => {
-    const transcript: string = e.results?.[0]?.transcript ?? ''
-    if (!transcript) return
-    if (e.isFinal) {
-      setInputText(transcript)
-      setInterimText('')
+  // STT — continuous dictation that waits out short pauses (see useDictation)
+  const dictation = useDictation({
+    silenceMs: 2500,
+    onInterim: (text) => setInterimText(text),
+    onFinal: ([full]) => setInputText(full),
+    onError: () => {},
+    onEnd: () => {
       setListening(false)
-      if (Platform.OS === 'ios') { try { SpeechModule?.abort() } catch {} }
-    } else {
-      setInterimText(transcript)
-    }
+      setInterimText('')
+      // Immediately reclaim full playback focus — on Android this also clears
+      // whatever ducked volume the recording session left behind, so the next
+      // TTS line plays at full volume instead of staying dim.
+      Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+        staysActiveInBackground: false,
+        shouldDuckAndroid: false,
+        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+      }).catch(() => {})
+      // expo-speech-recognition's native iOS layer force-sets the audio
+      // session mode to `.measurement` while listening (and on abort()),
+      // which suppresses normal output loudness/processing. Explicitly
+      // restore `.default` mode so the reply doesn't play back quiet.
+      if (Platform.OS === 'ios') {
+        try {
+          SpeechModule.setCategoryIOS({
+            category: 'playAndRecord',
+            categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
+            mode: 'default',
+          })
+        } catch {}
+      }
+    },
   })
-  useSpeechHook('end', () => {
-    setListening(false)
-    setInterimText('')
-    // Immediately reclaim full playback focus — on Android this also clears
-    // whatever ducked volume the recording session left behind, so the next
-    // TTS line plays at full volume instead of staying dim.
-    Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: false,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-    }).catch(() => {})
-    // expo-speech-recognition's native iOS layer force-sets the audio
-    // session mode to `.measurement` while listening (and on abort()),
-    // which suppresses normal output loudness/processing. Explicitly
-    // restore `.default` mode so the reply doesn't play back quiet.
-    if (Platform.OS === 'ios') {
-      try {
-        SpeechModule.setCategoryIOS({
-          category: 'playAndRecord',
-          categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
-          mode: 'default',
-        })
-      } catch {}
-    }
-  })
-  useSpeechHook('error', () => { setListening(false); setInterimText('') })
 
   // Pulse animation for mic
   useEffect(() => {
@@ -293,8 +285,7 @@ export default function CoachChat() {
     }
 
     if (listening) {
-      SpeechModule.stop()
-      setListening(false)
+      dictation.stop()
       return
     }
 
@@ -305,7 +296,7 @@ export default function CoachChat() {
 
     setListening(true)
     try {
-      await SpeechModule.start({ lang: 'en-US', interimResults: true, maxAlternatives: 1 })
+      await dictation.start()
     } catch {
       setListening(false)
     }

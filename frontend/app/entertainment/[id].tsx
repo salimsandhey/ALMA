@@ -21,14 +21,13 @@ import { Audio, InterruptionModeIOS } from 'expo-av'
 import { api } from '../../lib/api'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { NAVY, GOLD, GREY, GREEN, RED, BG } from '../../constants/colors'
+import { useDictation } from '../../lib/useDictation'
 
 // ─── Speech recognition (graceful fallback if not in native build) ────────────
 const _speechMod = (() => {
   try { return require('expo-speech-recognition') } catch { return null }
 })()
 const SpeechModule = _speechMod?.ExpoSpeechRecognitionModule ?? null
-const useSpeechHook: (event: string, cb: (e: any) => void) => void =
-  _speechMod?.useSpeechRecognitionEvent ?? ((_e: string, _cb: any) => {})
 const IS_NATIVE = SpeechModule !== null
 
 type Screen = 'loading' | 'error' | 'pre-quiz' | 'quiz' | 'results'
@@ -141,26 +140,24 @@ export default function EntertainmentQuizScreen() {
     } catch {}
   }, [voiceGender])
 
-  // STT events
-  useSpeechHook('result', (e: any) => {
-    const t: string = e.results?.[0]?.transcript ?? ''
-    if (t) {
-      setTranscript(t)
-      if (e.isFinal && Platform.OS === 'ios') { try { SpeechModule?.abort() } catch {} }
-    }
+  // STT — continuous dictation that waits out short pauses (see useDictation)
+  const dictation = useDictation({
+    silenceMs: 2500,
+    onInterim: (text) => { if (text) setTranscript(text) },
+    onFinal: ([full]) => setTranscript(full),
+    onError: () => {},
+    onEnd: () => {
+      setListening(false)
+      if (Platform.OS === 'ios') {
+        Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          playsInSilentModeIOS: true,
+          interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+          staysActiveInBackground: false,
+        }).catch(() => {})
+      }
+    },
   })
-  useSpeechHook('end', () => {
-    setListening(false)
-    if (Platform.OS === 'ios') {
-      Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        staysActiveInBackground: false,
-      }).catch(() => {})
-    }
-  })
-  useSpeechHook('error', () => setListening(false))
 
   const { data: content, isError } = useQuery<ContentData>({
     queryKey: ['entertainment', id],
@@ -235,8 +232,7 @@ export default function EntertainmentQuizScreen() {
     }
 
     if (listening) {
-      SpeechModule.stop()
-      setListening(false)
+      dictation.stop()
       return
     }
 
@@ -251,7 +247,7 @@ export default function EntertainmentQuizScreen() {
     setTranscript('')
     setListening(true)
     try {
-      await SpeechModule.start({ lang: 'en-US', interimResults: true, maxAlternatives: 1 })
+      await dictation.start()
     } catch {
       setListening(false)
     }

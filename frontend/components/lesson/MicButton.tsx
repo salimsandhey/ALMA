@@ -7,15 +7,9 @@ import { Ionicons } from '@expo/vector-icons'
 import { SpeechState, stateLabel } from '../../lib/speech'
 import { GOLD, TEAL } from '../../constants/colors'
 
-const _speechMod = (() => {
-  try { return require('expo-speech-recognition') } catch { return null }
-})()
+import { useDictation, SpeechModule, IS_NATIVE_SPEECH } from '../../lib/useDictation'
 
-const SpeechModule = _speechMod?.ExpoSpeechRecognitionModule ?? null
-const useSpeechHook: (event: string, cb: (e: any) => void) => void =
-  _speechMod?.useSpeechRecognitionEvent ?? ((_e: string, _cb: any) => {})
-
-const IS_NATIVE = SpeechModule !== null
+const IS_NATIVE = IS_NATIVE_SPEECH
 
 export interface MicButtonRef {
   startListening: () => Promise<void>
@@ -51,46 +45,37 @@ const MicButton = forwardRef<MicButtonRef, MicButtonProps>(function MicButton({
   const pulseOpacity = useRef(new Animated.Value(1)).current
   const pulseLoop = useRef<Animated.CompositeAnimation | null>(null)
 
-  useSpeechHook('result', (e: any) => {
-    if (!e.isFinal) {
-      const interim: string = e.results?.[0]?.transcript ?? ''
-      if (interim) onInterim?.(interim)
-      return
-    }
-    const transcripts: string[] = (e.results ?? [])
-      .map((r: any) => r?.transcript ?? '')
-      .filter(Boolean)
-    if (transcripts.length === 0) return
-    onStateChange?.('processing')
-    onResult(transcripts)
-    onInterim?.('')
-  })
-
-  useSpeechHook('end', () => {
-    setListening(false)
-    onInterim?.('')
-    // expo-speech-recognition's native iOS layer force-sets the audio
-    // session mode to `.measurement` while listening, which suppresses
-    // normal output loudness/processing. Explicitly restore `.default` mode
-    // here so playback right after speaking isn't left sounding quiet.
-    if (Platform.OS === 'ios') {
-      try {
-        SpeechModule.setCategoryIOS({
-          category: 'playAndRecord',
-          categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
-          mode: 'default',
-        })
-      } catch {}
-    }
-  })
-
-  useSpeechHook('error', (e: any) => {
-    setListening(false)
-    onInterim?.('')
-    const code = String(e?.error || e?.code || '').toLowerCase()
-    if (code.includes('permission')) onStateChange?.('no_permission')
-    else if (code.includes('no-speech')) onStateChange?.('no_speech')
-    else onStateChange?.('failed')
+  const dictation = useDictation({
+    maxAlternatives: 3,
+    // Short phrases: a slightly shorter pause is enough, but still long
+    // enough to take a breath between words.
+    silenceMs: 2000,
+    onInterim: (text) => onInterim?.(text),
+    onFinal: (transcripts) => {
+      onStateChange?.('processing')
+      onResult(transcripts)
+    },
+    onEnd: () => {
+      setListening(false)
+      // expo-speech-recognition's native iOS layer force-sets the audio
+      // session mode to `.measurement` while listening, which suppresses
+      // normal output loudness/processing. Explicitly restore `.default` mode
+      // here so playback right after speaking isn't left sounding quiet.
+      if (Platform.OS === 'ios') {
+        try {
+          SpeechModule.setCategoryIOS({
+            category: 'playAndRecord',
+            categoryOptions: ['mixWithOthers', 'defaultToSpeaker', 'allowBluetooth'],
+            mode: 'default',
+          })
+        } catch {}
+      }
+    },
+    onError: (code) => {
+      if (code.includes('permission')) onStateChange?.('no_permission')
+      else if (code.includes('no-speech') || code.includes('speech-timeout')) onStateChange?.('no_speech')
+      else onStateChange?.('failed')
+    },
   })
 
   useEffect(() => {
@@ -139,14 +124,7 @@ const MicButton = forwardRef<MicButtonRef, MicButtonProps>(function MicButton({
     setListening(true)
     onStateChange?.('listening')
     try {
-      await SpeechModule.start({
-        lang: 'en-US',
-        interimResults: true,
-        maxAlternatives: 3,
-        continuous: false,
-        requiresOnDeviceRecognition: false,
-        addsPunctuation: false,
-      })
+      await dictation.start()
     } catch {
       setListening(false)
       onStateChange?.('failed')
@@ -157,9 +135,9 @@ const MicButton = forwardRef<MicButtonRef, MicButtonProps>(function MicButton({
 
   const stopListening = () => {
     if (IS_NATIVE && listening) {
-      SpeechModule.stop()
+      // Finalises what was heard; onFinal/onEnd fire when the recognizer finishes.
+      dictation.stop()
     }
-    setListening(false)
     onStateChange?.('processing')
   }
 
